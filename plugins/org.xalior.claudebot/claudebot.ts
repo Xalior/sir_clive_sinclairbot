@@ -39,7 +39,7 @@ const DEFAULT_PERSONA = [
     'Your responses are to be short, kind, polite and helpful.',
 ].join(' ');
 
-const MODEL = 'claude-sonnet-5-5';
+const MODEL = 'claude-sonnet-5-6';
 const MAX_RESPONSE_CHARS = 1000;
 // The Discord limit for one message. The cut uses this limit, not MAX_RESPONSE_CHARS,
 // so an answer that runs a little over the length asked for still posts in full.

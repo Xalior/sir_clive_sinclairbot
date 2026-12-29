@@ -8,7 +8,7 @@ Source: [`plugins/org.xalior.claudebot/claudebot.ts`](../../plugins/org.xalior.c
 
 In a guild channel the plugin sees every message that passes the channel filters. It acts on a message that mentions the bot, or that replies to a message from the bot. It removes the bot mention from the text before it sends the text to Claude.
 
-The model is Claude Sonnet 5.5 (`claude-sonnet-5-5`). Claude has none of the Claude Code built-in tools, and the SDK loads no settings or `CLAUDE.md` files from disk (`tools: []`, `settingSources: []`). The only tools are the wiki tools of the channel, if the channel has wikis (see [Wiki tools](#wiki-tools)). The plugin sends the Discord text exactly as written, so text such as `@file` or `/command` has no special meaning (`verbatimPrompts: true`).
+The model is Claude Sonnet 5.6 (`claude-sonnet-5-6`). Claude has none of the Claude Code built-in tools, and the SDK loads no settings or `CLAUDE.md` files from disk (`tools: []`, `settingSources: []`). The only tools are the wiki tools of the channel, if the channel has wikis (see [Wiki tools](#wiki-tools)). The plugin sends the Discord text exactly as written, so text such as `@file` or `/command` has no special meaning (`verbatimPrompts: true`).
 
 ### Threads
 

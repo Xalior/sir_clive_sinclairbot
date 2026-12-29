@@ -25,7 +25,7 @@ The plugin mounts these routes for the `!register` flow. Both need a logged-in u
 | `GET /u/:uuid` | Shows a confirmation page with a form. It changes nothing. |
 | `POST /u/:uuid` | CSRF-protected. Attaches the logged-in user's claim to the matching `DiscordAccount`, deletes the verification token, and sends the user a confirmation by DM. |
 
-Both routes return 404 if the verification token does not exist or has expired.
+When the verification token does not exist, has expired or was already used, both routes return 404 with a page that tells the user to send `!register` again.
 
 The plugin mounts the routes in its constructor, before `super()`. They depend on the auth module's session and passport middleware. `src/bot.ts` sets up that middleware before `load_plugins()` runs.
 

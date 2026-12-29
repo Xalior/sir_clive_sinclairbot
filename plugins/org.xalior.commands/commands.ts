@@ -14,6 +14,16 @@ const startup_time = new Date();
 const escapeHtml = (text: string): string => text
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+// Verifications cannot tell an expired token from a used or unknown one, so the page names both likely causes.
+const deadLinkPage = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>This link no longer works</title></head>
+<body>
+<h1>This link no longer works</h1>
+<p>It has expired, or it was already used. To get a new link, send <code>!register</code> again on Discord.</p>
+</body>
+</html>`;
+
 function formatDuration(ms: number): string {
     const seconds = Math.floor((ms / 1000) % 60);
     const minutes = Math.floor((ms / (1000 * 60)) % 60);
@@ -46,7 +56,7 @@ export class CommandManager extends Plugin {
         // Discord account.
         express_app.get('/u/:uuid', ensureAuthenticated, async (req, res) => {
             const verification_code = await Verifications.get(req.params.uuid);
-            if(!verification_code) return res.sendStatus(404);
+            if(!verification_code) return res.status(404).send(deadLinkPage);
 
             res.send(`<!DOCTYPE html>
 <html lang="en">
@@ -65,7 +75,7 @@ export class CommandManager extends Plugin {
         // Step 2: the actual bind, behind CSRF
         express_app.post('/u/:uuid', ensureAuthenticated, async (req, res) => {
             const verification_code = await Verifications.get(req.params.uuid);
-            if(!verification_code) return res.sendStatus(404);
+            if(!verification_code) return res.status(404).send(deadLinkPage);
 
             let discord_account = await this.getDiscordUser(verification_code.discord_id);
             if(!discord_account) {

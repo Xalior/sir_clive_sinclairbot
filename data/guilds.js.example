@@ -102,6 +102,15 @@ const guilds = {
                                     api: "https://wiki.specnext.dev/api.php",
                                     about: "ZX Spectrum Next hardware, Next registers, ports, NextZXOS and the Copper."
                                 }
+                            ],
+                            // Each folder is one tool that Claude can use to search and read its text files
+                            docs: [
+                                {
+                                    id: "next_manuals",
+                                    name: "Next manuals",
+                                    path: "data/docs/next",
+                                    about: "ZX Spectrum Next user manuals: setup, NextZXOS, NextBASIC and the Browser."
+                                }
                             ]
                         }
                     }

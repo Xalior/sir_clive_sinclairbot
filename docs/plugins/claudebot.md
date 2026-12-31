@@ -8,7 +8,7 @@ Source: [`plugins/org.xalior.claudebot/claudebot.ts`](../../plugins/org.xalior.c
 
 In a guild channel the plugin sees every message that passes the channel filters. It acts on a message that mentions the bot, or that replies to a message from the bot. It removes the bot mention from the text before it sends the text to Claude.
 
-The model is Claude Sonnet 5.6 (`claude-sonnet-5-6`). Claude has none of the Claude Code built-in tools, and the SDK loads no settings or `CLAUDE.md` files from disk (`tools: []`, `settingSources: []`). The only tools are the wiki tools of the channel, if the channel has wikis (see [Wiki tools](#wiki-tools)). The plugin sends the Discord text exactly as written, so text such as `@file` or `/command` has no special meaning (`verbatimPrompts: true`).
+The model is Claude Sonnet 5.6 (`claude-sonnet-5-6`). Claude has none of the Claude Code built-in tools, and the SDK loads no settings or `CLAUDE.md` files from disk (`tools: []`, `settingSources: []`). The only tools are the ones in the channel's config: its wikis (see [Wiki tools](#wiki-tools)) and its document folders (see [Document tools](#document-tools)). The plugin sends the Discord text exactly as written, so text such as `@file` or `/command` has no special meaning (`verbatimPrompts: true`).
 
 ### Threads
 
@@ -54,16 +54,16 @@ The bot shows its progress as reactions on the user's message:
 |---|---|
 | 🤖 | The plugin accepted the message. This reaction stays. |
 | 🤔 | Claude is thinking. |
-| 🔎 | Claude is searching a wiki. |
-| 📖 | Claude is reading a wiki page. |
+| 🔎 | Claude is searching a wiki or a document folder. |
+| 📖 | Claude is reading a wiki page or a file. |
 | ✍️ | Claude is writing the answer. |
 | ❌ | The answer failed. The error is in the bot's log. |
 
-Each progress reaction replaces the one before it. 🔎 and 📖 show when Claude calls a [wiki tool](#wiki-tools), so they show only in a channel with wikis. Any reaction can show more than once, for example 🤔 again after each wiki call. When the reply is posted, the plugin removes the progress reaction, so only 🤖 stays. A simple question can go directly to ✍️. The plugin removes only its own reactions.
+Each progress reaction replaces the one before it. 🔎 and 📖 show when Claude calls a [wiki tool](#wiki-tools) or a [document tool](#document-tools), so they show only in a channel with wikis or document folders. Any reaction can show more than once, for example 🤔 again after each tool call. When the reply is posted, the plugin removes the progress reaction, so only 🤖 stays. A simple question can go directly to ✍️. The plugin removes only its own reactions.
 
 ### Wiki tools
 
-Each entry in a channel's `wikis` list gives Claude one tool, `mcp__wiki__<id>`. Claude can reach only the wikis in the list, and a channel with no list has no tools. A thread gets the tools of the channel it is in.
+Each entry in a channel's `wikis` list gives Claude one tool, `mcp__wiki__<id>`. Claude can reach only the wikis in the list, and a channel with no list has no wiki tools. A thread gets the tools of the channel it is in.
 
 | Field | Required | Notes |
 |---|---|---|
@@ -94,6 +94,32 @@ TextExtracts keeps each extract in its cache until the page changes, and a chang
 
 The plugin sends the wiki requests itself, with the user agent `sir_clive_sinclairbot (+https://github.com/Xalior/sir_clive_sinclairbot)`. The Claude Code process does not connect to the wiki. The plugin checks the `wikis` list when a message comes in. If the list is not valid, the bot reacts with ❌ and writes the error to its log.
 
+### Document tools
+
+Each entry in a channel's `docs` list gives Claude one tool, `mcp__docs__<id>`, which searches and reads the plain text files in one folder and its subfolders. Claude can reach only the folders in the list, so two channels on the same server can have different folders. A channel with no `docs` list, or an empty one, has no file search. A thread gets the tools of the channel it is in.
+
+| Field | Required | Notes |
+|---|---|---|
+| `id` | yes | The tool name. Lowercase letters, digits and `_` only, and unique in the list. |
+| `name` | yes | The folder name that Claude sees in the tool description. |
+| `path` | yes | The folder. A relative path starts from the bot's working directory, so `data/docs/next` is `/data/docs/next` in the container's `/data` mount. |
+| `about` | yes | What the folder contains and when to use it. It goes into the tool description, so Claude can choose the right folder. |
+
+The tool has two actions:
+
+| Action | What it does |
+|---|---|
+| `search` | Looks for each search word in the file paths and the text, and ignores case. Files with the most of the words come first. It returns up to 8 files, with up to 3 matching lines from each. It matches words, not meaning. |
+| `read` | The text of one file, from a given line. It returns up to 50,000 characters, and tells Claude which line to continue from when there is more. |
+
+Both actions ignore hidden files: any file or folder with a name that starts with `.`, and everything below such a folder. `search` also skips symlinks. `read` resolves symlinks first, and refuses a file that is hidden or outside the folder. Claude gets the same answer for a refused file as for a file that does not exist.
+
+Anyone who can use the bot in a channel can get the contents of that channel's folders, so put only files you can share in them. Do not list `data` itself, because it holds the guild config and the conversation transcripts.
+
+Each search reads the files from disk, so changed files need no restart. If you remove a folder from a channel, a current thread keeps the text that Claude already read from it until the thread expires.
+
+The plugin reads the files itself. The Claude Code process has no file tools. The plugin checks the `docs` list when a message comes in. If the list is not valid, the bot reacts with ❌ and writes the error to its log. If the folder does not exist, the tool call fails, Claude is told only that it failed, and the log has the reason.
+
 ## Commands
 
 | Command | Where | Effect |
@@ -120,6 +146,14 @@ pass: {
                     about: 'ZX Spectrum Next hardware, Next registers, ports, NextZXOS and the Copper.',
                 },
             ],
+            docs: [
+                {
+                    id: 'next_manuals',
+                    name: 'Next manuals',
+                    path: 'data/docs/next',
+                    about: 'ZX Spectrum Next user manuals: setup, NextZXOS, NextBASIC and the Browser.',
+                },
+            ],
         },
     },
 },
@@ -130,6 +164,7 @@ pass: {
 | `require_account` | off | When `true`, the bot answers only users who have linked their Discord account with `!register`. Any other value, or a config of `true`, leaves this off. |
 | `prompt` | none | Text that the plugin adds to the system prompt after the persona, for example rules that keep the bot on the channel topic. See [System prompt](#system-prompt). |
 | `wikis` | none | The MediaWiki sites that Claude can search and read in this channel. Each wiki becomes one tool. See [Wiki tools](#wiki-tools). |
+| `docs` | none | The folders of plain text files that Claude can search and read in this channel. Each folder becomes one tool. See [Document tools](#document-tools). |
 
 With `require_account: true`, a user with no linked account gets a DM that tells them to link it with `!register`, and the bot reacts to their message with 🤖 and 🔒. A user whose linked account is suspended gets a DM that says so, with the same reactions. When Discord refuses the DM, the bot reacts with 🤖 and ❗ in place of 🤖 and 🔒, and logs the refusal. Discord refuses a DM when the user has turned off direct messages from the server. The suspended flag comes from the user info that the OpenID provider returned when the user linked the account, so a suspension after that date does not show. Nothing is posted in the channel, and the bot does not call Claude for that message. The check reads the stored link record and the stored claim, so it does not depend on the user's login session or on token expiry.
 

@@ -1,7 +1,8 @@
 // wiki.ts
 import {z} from 'zod';
 import {z as z4} from 'zod/v4';
-import {createSdkMcpServer, tool, McpSdkServerConfigWithInstance} from '@anthropic-ai/claude-agent-sdk';
+import {createSdkMcpServer, tool} from '@anthropic-ai/claude-agent-sdk';
+import {ChannelTools, ToolAction} from './tools';
 
 // The MCP server name, so each wiki's tool is mcp__wiki__<id>.
 const SERVER_NAME = 'wiki';
@@ -10,8 +11,6 @@ const PAGE_MAX_CHARS = 50000;
 const REQUEST_TIMEOUT_MS = 15000;
 const USER_AGENT = 'sir_clive_sinclairbot (+https://github.com/Xalior/sir_clive_sinclairbot)';
 const ACTIONS = ['search', 'page'] as const;
-
-export type WikiAction = typeof ACTIONS[number];
 
 // One wiki in a channel's config. The id is the tool name, so it is limited to
 // characters that are valid in an MCP tool name.
@@ -30,11 +29,6 @@ export const wikisSchema = z.array(wikiSchema).superRefine((wikis, ctx) => {
 });
 
 export type Wiki = z.infer<typeof wikiSchema>;
-
-export interface WikiTools {
-    mcpServers: Record<string, McpSdkServerConfigWithInstance>;
-    allowedTools: string[];
-}
 
 interface SearchHit {
     title: string;
@@ -117,7 +111,7 @@ function wikiTool(wiki: Wiki) {
 }
 
 // The tools for a channel's wikis, one per wiki, or undefined when the channel has none.
-export function wikiTools(wikis: Wiki[]): WikiTools | undefined {
+export function wikiTools(wikis: Wiki[]): ChannelTools | undefined {
     if (wikis.length === 0) return undefined;
     return {
         mcpServers: {[SERVER_NAME]: createSdkMcpServer({name: SERVER_NAME, tools: wikis.map(wikiTool)})},
@@ -126,8 +120,9 @@ export function wikiTools(wikis: Wiki[]): WikiTools | undefined {
 }
 
 // The action of a call to a wiki tool, or undefined when the call is to any other tool.
-export function wikiAction(toolName: string, input: unknown): WikiAction | undefined {
+export function wikiAction(toolName: string, input: unknown): ToolAction | undefined {
     if (!toolName.startsWith(`mcp__${SERVER_NAME}__`)) return undefined;
     const action = (input as {action?: unknown} | undefined)?.action;
-    return ACTIONS.find((known) => known === action);
+    if (action === 'search') return 'search';
+    return action === 'page' ? 'read' : undefined;
 }

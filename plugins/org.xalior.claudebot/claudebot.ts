@@ -7,7 +7,9 @@ import {z} from 'zod';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {query, SDKUserMessage} from '@anthropic-ai/claude-agent-sdk';
-import {wikiAction, wikisSchema, wikiTools, WikiTools} from './wiki';
+import {docsAction, docsSchema, docsTools} from './docs';
+import {ChannelTools, mergeTools} from './tools';
+import {wikiAction, wikisSchema, wikiTools} from './wiki';
 import {dmAuthor, readResponse} from '../../src/responses';
 
 const isSet = (value?: string): boolean => value !== undefined && value.trim() !== '';
@@ -235,7 +237,7 @@ export class ClaudebotPlugin extends Plugin {
     }
 
     private async ask(texts: string[], displayName: string, place: string | undefined, channelPrompt: string | undefined, from: ResumeFrom | undefined,
-                      wikis: WikiTools | undefined, progress: ProgressReactions): Promise<Answer> {
+                      tools: ChannelTools, progress: ProgressReactions): Promise<Answer> {
         let answer: Answer | undefined;
         let assistantUuid: string | undefined;
 
@@ -245,7 +247,7 @@ export class ClaudebotPlugin extends Plugin {
                 model: MODEL,
                 systemPrompt: this.systemPrompt(displayName, place, channelPrompt),
                 tools: [],
-                ...wikis,
+                ...tools,
                 settingSources: [],
                 verbatimPrompts: true,
                 includePartialMessages: true,
@@ -263,9 +265,11 @@ export class ClaudebotPlugin extends Plugin {
                 if (block === 'text') await progress.step('writing');
             } else if (sdk_message.type === 'assistant' && sdk_message.parent_tool_use_id === null) {
                 assistantUuid = sdk_message.uuid;
-                // A wiki search or page read shows when Claude calls the tool, before the tool runs.
+                // A search or a read shows when Claude calls the tool, before the tool runs.
                 for (const block of sdk_message.message.content) {
-                    const action = block.type === 'tool_use' ? wikiAction(block.name, block.input) : undefined;
+                    const action = block.type === 'tool_use'
+                        ? wikiAction(block.name, block.input) ?? docsAction(block.name, block.input)
+                        : undefined;
                     if (action) await progress.step(action === 'search' ? 'searching' : 'reading');
                 }
             } else if (sdk_message.type === 'result') {
@@ -385,10 +389,13 @@ export class ClaudebotPlugin extends Plugin {
             progress = new ProgressReactions(message);
             await progress.received();
 
-            // The channel's wikis, each one a tool. A thread gets the tools of the channel it is in.
-            const wikis = wikiTools(wikisSchema.parse(config?.wikis ?? []));
+            // The channel's wikis and document folders, each one a tool. A thread gets the tools of the channel it is in.
+            const tools = mergeTools(
+                wikiTools(wikisSchema.parse(config?.wikis ?? [])),
+                docsTools(docsSchema.parse(config?.docs ?? [])),
+            );
             const channelPrompt = z.string().optional().parse(config?.prompt);
-            const answer = await this.ask(texts, ClaudebotPlugin.displayName(message), ClaudebotPlugin.place(message), channelPrompt, from, wikis, progress);
+            const answer = await this.ask(texts, ClaudebotPlugin.displayName(message), ClaudebotPlugin.place(message), channelPrompt, from, tools, progress);
             // The reply shows its links without previews.
             const reply = await message.reply({
                 content: ClaudebotPlugin.fitMessage(answer.text),

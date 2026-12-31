@@ -6,7 +6,7 @@ Source: [`plugins/org.xalior.claudebot/claudebot.ts`](../../plugins/org.xalior.c
 
 ## Behaviour
 
-In a guild channel the plugin sees every message that passes the channel filters. It acts on a message that mentions the bot, or that replies to a message from the bot. It removes the bot mention from the text before it sends the text to Claude.
+In a guild channel the plugin sees every message that passes the channel filters. It acts on a message that mentions the bot, or that replies to a message from the bot. In the text that it sends to Claude, each mention of the bot becomes `@` and the bot's name from its Discord profile. It ignores a message that is only a mention, unless the message replies to another message.
 
 The model is Claude Sonnet 5.6 (`claude-sonnet-5-6`). Claude has none of the Claude Code built-in tools, and the SDK loads no settings or `CLAUDE.md` files from disk (`tools: []`, `settingSources: []`). The only tools are the ones in the channel's config: its wikis (see [Wiki tools](#wiki-tools)) and its document folders (see [Document tools](#document-tools)). The plugin sends the Discord text exactly as written, so text such as `@file` or `/command` has no special meaning (`verbatimPrompts: true`).
 

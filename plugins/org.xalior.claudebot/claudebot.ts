@@ -10,7 +10,7 @@ import {query, SDKUserMessage} from '@anthropic-ai/claude-agent-sdk';
 import {docsAction, docsSchema, docsTools} from './docs';
 import {ChannelTools, mergeTools} from './tools';
 import {wikiAction, wikisSchema, wikiTools} from './wiki';
-import {dmAuthor, readResponse} from '../../src/responses';
+import {botName, dmAuthor, readResponse} from '../../src/responses';
 
 const isSet = (value?: string): boolean => value !== undefined && value.trim() !== '';
 
@@ -204,8 +204,19 @@ export class ClaudebotPlugin extends Plugin {
         return sdkEnv;
     }
 
+    private replaceMention(content: string, replacement: string): string {
+        return content.replace(new RegExp(`<@!?${client_id}>`, 'g'), () => replacement).trim();
+    }
+
+    // The text without the bot's mentions, which shows a command or an empty message.
     private stripMention(content: string): string {
-        return content.replace(new RegExp(`<@!?${client_id}>`, 'g'), '').trim();
+        return this.replaceMention(content, '');
+    }
+
+    // The text as Claude gets it. The bot's mentions become its name, because a
+    // mention can be part of a sentence. Text that is only a mention is empty.
+    private claudeText(content: string): string {
+        return this.stripMention(content) === '' ? '' : this.replaceMention(content, `@${botName()}`);
     }
 
     // !help goes to several plugins and each answers for itself, so the help
@@ -321,7 +332,7 @@ export class ClaudebotPlugin extends Plugin {
     // A new thread started from a reply opens with two text blocks in one user
     // message: the replied-to message with its author's name, then the new text.
     private seed(referenced: Message, text: string): string[] {
-        const quoted = this.stripMention(referenced.content);
+        const quoted = this.claudeText(referenced.content);
         return [
             quoted ? `${ClaudebotPlugin.displayName(referenced)} wrote:\n${quoted}` : '',
             text,
@@ -336,8 +347,8 @@ export class ClaudebotPlugin extends Plugin {
             const repliesToBot = message.reference !== null && message.mentions.repliedUser?.id === client_id;
             if (!mentioned && !repliesToBot) return;
 
-            const text = this.stripMention(message.content);
-            if (mentioned && await this.help(discord_message, text)) return;
+            if (mentioned && await this.help(discord_message, this.stripMention(message.content))) return;
+            const text = this.claudeText(message.content);
 
             const referenced = message.reference
                 ? await message.fetchReference().catch(() => undefined)

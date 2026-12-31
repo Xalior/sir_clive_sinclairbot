@@ -170,7 +170,6 @@ function docTool(doc: Doc) {
             `Contents: ${doc.about}`,
             'Use action "search" with a few key words first, then action "read" with an exact file path from the results.',
             'Search matches words, not meaning, so try other words when it finds nothing useful.',
-            'Name the file in your answer.',
         ].join(' '),
         {
             action: z4.enum(ACTIONS),

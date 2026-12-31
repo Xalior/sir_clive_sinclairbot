@@ -118,6 +118,8 @@ Both actions also skip binary files, so a folder can be a repo that contains the
 
 Anyone who can use the bot in a channel can get the contents of that channel's folders, so put only files you can share in them. Do not list `data` itself, because it holds the guild config and the conversation transcripts.
 
+The tool description does not tell Claude to name its source files, and does not forbid it. To keep the file names out of the answers, say so in the persona or in the channel's `prompt`.
+
 Each search reads the files from disk, so changed files need no restart. If you remove a folder from a channel, a current thread keeps the text that Claude already read from it until the thread expires.
 
 The plugin reads the files itself. The Claude Code process has no file tools. The plugin checks the `docs` list when a message comes in. If the list is not valid, the bot reacts with ❌ and writes the error to its log. If the folder does not exist, the tool call fails, Claude is told only that it failed, and the log has the reason.

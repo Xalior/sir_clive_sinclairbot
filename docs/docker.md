@@ -4,7 +4,7 @@ You build the image locally and run it on the host. There is no published image 
 
 ## What the image contains
 
-The base is `node:22.22-alpine`, plus the build tools that Alpine needs for native dependencies (`python3`, `make`, `g++`). `corepack` activates the pnpm version pinned in `package.json`. The build runs `pnpm install --frozen-lockfile` and copies in the source. The container starts with `pnpm start`.
+The base is `node:22.22-alpine`, plus the build tools that Alpine needs for native dependencies (`python3`, `make`, `g++`), and `ripgrep`, which `org.xalior.claudebot` uses to search its document folders. `corepack` activates the pnpm version pinned in `package.json`. The build runs `pnpm install --frozen-lockfile` and copies in the source. The container starts with `pnpm start`.
 
 Inside the container, `/app/data` is a symlink to `/data`. Mount a host directory at `/data` to keep the bot's runtime data across rebuilds. This data includes `data/plugins.ts`, the per-guild config and any other state.
 

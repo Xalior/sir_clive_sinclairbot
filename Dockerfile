@@ -1,6 +1,7 @@
 FROM node:22.22-alpine
 
-RUN apk add --no-cache python3 make g++
+# ripgrep searches the document folders of org.xalior.claudebot
+RUN apk add --no-cache python3 make g++ ripgrep
 
 WORKDIR /app
 

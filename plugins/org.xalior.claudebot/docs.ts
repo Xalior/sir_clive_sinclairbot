@@ -1,4 +1,5 @@
 // docs.ts
+import {execFile} from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import {z} from 'zod';
@@ -8,11 +9,16 @@ import {ChannelTools, ToolAction} from './tools';
 
 // The MCP server name, so each folder's tool is mcp__docs__<id>.
 const SERVER_NAME = 'docs';
+const SEARCH_MAX_WORDS = 12;
+// How many of the best files are read to find and rank their lines.
+const SEARCH_READ_FILES = 100;
 const SEARCH_MAX_FILES = 8;
 const SEARCH_LINES_PER_FILE = 3;
 const EXCERPT_CHARS = 300;
 const READ_MAX_CHARS = 50000;
 const BINARY_CHECK_BYTES = 8000;
+const RIPGREP_TIMEOUT_MS = 30000;
+const RIPGREP_MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 const ACTIONS = ['search', 'read'] as const;
 
 // One folder in a channel's config. The id is the tool name, so it is limited to
@@ -47,17 +53,22 @@ interface FileHit {
 
 const isHidden = (name: string): boolean => name.startsWith('.');
 
-// Every regular file below the folder, as paths relative to it. Hidden files,
-// hidden folders and symlinks are left out.
-async function* walk(root: string, folder = ''): AsyncGenerator<string> {
-    const entries = await fs.readdir(path.join(root, folder), {withFileTypes: true});
-    entries.sort((a, b) => a.name < b.name ? -1 : 1);
-    for (const entry of entries) {
-        if (isHidden(entry.name)) continue;
-        const relative = path.join(folder, entry.name);
-        if (entry.isDirectory()) yield* walk(root, relative);
-        else if (entry.isFile()) yield relative;
-    }
+// Runs ripgrep in the folder and returns the file paths it lists, relative to
+// the folder. It starts ripgrep directly, with no shell, and without the bot's
+// environment. ripgrep leaves out hidden files and symlinks by default.
+function ripgrep(root: string, args: string[]): Promise<string[]> {
+    return new Promise((resolve, reject) => {
+        execFile('rg', ['--no-config', '--no-ignore', '--null', ...args, '--', '.'], {
+            cwd: root,
+            env: {PATH: process.env.PATH},
+            maxBuffer: RIPGREP_MAX_OUTPUT_BYTES,
+            timeout: RIPGREP_TIMEOUT_MS,
+        }, (error, stdout) => {
+            // Exit code 1 means that nothing matched.
+            if (error && error.code !== 1) return reject(error);
+            resolve(stdout.split('\0').filter(Boolean).map((file) => path.normalize(file)));
+        });
+    });
 }
 
 // The text of a file, or undefined when it is binary: a file with a NUL byte.
@@ -101,16 +112,40 @@ function searchText(file: string, text: string, words: string[]): FileHit | unde
     return {file, score: found.size, lines: lines.slice(0, SEARCH_LINES_PER_FILE)};
 }
 
-// Files with the most of the search words come first, then files with the most of them on one line.
+const depth = (file: string): number => file.split(path.sep).length;
+
+// ripgrep finds the files that hold each word, and only the best of them are read
+// for their lines. Files with the most of the search words come first, then files
+// with the most of them on one line, then files nearest the top of the folder.
 async function search(doc: Doc, query: string): Promise<string> {
     const words = Array.from(new Set(query.toLowerCase().split(/\s+/).filter(Boolean)));
     if (words.length === 0) return 'No results.';
+    if (words.length > SEARCH_MAX_WORDS) return `Too many words. Use ${SEARCH_MAX_WORDS} or fewer.`;
     const root = await fs.realpath(doc.path);
+
+    const [files, ...matches] = await Promise.all([
+        ripgrep(root, ['--files']),
+        ...words.map((word) => ripgrep(root, ['--files-with-matches', '--ignore-case', '--fixed-strings', `--regexp=${word}`])),
+    ]);
+    const found = new Map<string, Set<string>>();
+    const add = (file: string, word: string) => {
+        const has = found.get(file);
+        if (has) has.add(word);
+        else found.set(file, new Set([word]));
+    };
+    words.forEach((word, index) => matches[index].forEach((file) => add(file, word)));
+    for (const file of files) {
+        const name = file.toLowerCase();
+        words.filter((word) => name.includes(word)).forEach((word) => add(file, word));
+    }
+    const candidates = Array.from(found, ([file, has]) => ({file, score: has.size, depth: depth(file)}))
+        .sort((a, b) => b.score - a.score || a.depth - b.depth || (a.file < b.file ? -1 : 1));
+
     const hits: FileHit[] = [];
-    for await (const file of walk(root)) {
+    for (const {file} of candidates) {
+        if (hits.length === SEARCH_READ_FILES) break;
         const text = await readText(path.join(root, file));
-        if (text === undefined) continue;
-        const hit = searchText(file, text, words);
+        const hit = text === undefined ? undefined : searchText(file, text, words);
         if (hit) hits.push(hit);
     }
     if (hits.length === 0) return 'No results.';
@@ -119,9 +154,7 @@ async function search(doc: Doc, query: string): Promise<string> {
         `${hit.file} (${hit.score} of ${words.length} words)`,
         ...hit.lines.map((line) => `  line ${line.line}: ${line.excerpt}`),
     ].join('\n'));
-    if (hits.length > SEARCH_MAX_FILES) {
-        shown.push(`[${hits.length - SEARCH_MAX_FILES} more files match. Use more specific words to find them.]`);
-    }
+    if (hits.length > SEARCH_MAX_FILES) shown.push('[More files match. Use more specific words to find them.]');
     return shown.join('\n\n');
 }
 

@@ -109,7 +109,7 @@ The tool has two actions:
 
 | Action | What it does |
 |---|---|
-| `search` | Looks for each search word in the file paths and the text, and ignores case. Files with the most of the words come first. It returns up to 8 files, with up to 3 matching lines from each. It matches words, not meaning. |
+| `search` | Looks for each search word in the file paths and the text, and ignores case. Files with the most of the words come first, then files with the most of them on one line, then files nearest the top of the folder. It takes up to 12 words, and returns up to 8 files, with up to 3 matching lines from each. It matches words, not meaning. |
 | `read` | The text of one file, from a given line. It returns up to 50,000 characters, and tells Claude which line to continue from when there is more. |
 
 Both actions ignore hidden files: any file or folder with a name that starts with `.`, and everything below such a folder. `search` also skips symlinks. `read` resolves symlinks first, and refuses a file that is hidden or outside the folder. Claude gets the same answer for a refused file as for a file that does not exist.
@@ -120,9 +120,11 @@ Anyone who can use the bot in a channel can get the contents of that channel's f
 
 The tool description does not tell Claude to name its source files, and does not forbid it. To keep the file names out of the answers, say so in the persona or in the channel's `prompt`.
 
+`search` needs [ripgrep](https://github.com/BurntSushi/ripgrep): the `rg` command must be on the bot's `PATH`. The Docker image has it. The plugin starts `rg` directly, with no shell, and Claude supplies only the search words. Without `rg`, every search fails and the log says `spawn rg ENOENT`.
+
 Each search reads the files from disk, so changed files need no restart. If you remove a folder from a channel, a current thread keeps the text that Claude already read from it until the thread expires.
 
-The plugin reads the files itself. The Claude Code process has no file tools. The plugin checks the `docs` list when a message comes in. If the list is not valid, the bot reacts with ❌ and writes the error to its log. If the folder does not exist, the tool call fails, Claude is told only that it failed, and the log has the reason.
+The plugin reads the files itself. The Claude Code process has no file tools. The plugin checks the `docs` list when a message comes in. If the list is not valid, the bot reacts with ❌ and writes the error to its log. If the folder does not exist, or a search takes more than 30 seconds, the tool call fails, Claude is told only that it failed, and the log has the reason.
 
 ## Commands
 

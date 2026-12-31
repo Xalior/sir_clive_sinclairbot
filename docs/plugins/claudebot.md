@@ -8,7 +8,7 @@ Source: [`plugins/org.xalior.claudebot/claudebot.ts`](../../plugins/org.xalior.c
 
 In a guild channel the plugin sees every message that passes the channel filters. It acts on a message that mentions the bot, or that replies to a message from the bot. In the text that it sends to Claude, each mention of the bot becomes `@` and the bot's name from its Discord profile. It ignores a message that is only a mention, unless the message replies to another message.
 
-The model is Claude Sonnet 5.6 (`claude-sonnet-5-6`). Claude has none of the Claude Code built-in tools, and the SDK loads no settings or `CLAUDE.md` files from disk (`tools: []`, `settingSources: []`). The only tools are the ones in the channel's config: its wikis (see [Wiki tools](#wiki-tools)) and its document folders (see [Document tools](#document-tools)). The plugin sends the Discord text exactly as written, so text such as `@file` or `/command` has no special meaning (`verbatimPrompts: true`).
+The model is Claude Sonnet 5.6 (`claude-sonnet-5-6`). The SDK loads no settings or `CLAUDE.md` files from disk (`settingSources: []`). The Claude Code built-in tools are off, except `WebSearch` and `WebFetch` in a channel that turns them on (see [Web tools](#web-tools)). The other tools also come from the channel's config: its wikis (see [Wiki tools](#wiki-tools)) and its document folders (see [Document tools](#document-tools)). The plugin sends the Discord text exactly as written, so text such as `@file` or `/command` has no special meaning (`verbatimPrompts: true`).
 
 ### Threads
 
@@ -56,10 +56,11 @@ The bot shows its progress as reactions on the user's message:
 | 🤔 | Claude is thinking. |
 | 🔎 | Claude is searching a wiki or a document folder. |
 | 📖 | Claude is reading a wiki page or a file. |
+| 🌐 | Claude is searching the web or opening a page. |
 | ✍️ | Claude is writing the answer. |
 | ❌ | The answer failed. The error is in the bot's log. |
 
-Each progress reaction replaces the one before it. 🔎 and 📖 show when Claude calls a [wiki tool](#wiki-tools) or a [document tool](#document-tools), so they show only in a channel with wikis or document folders. Any reaction can show more than once, for example 🤔 again after each tool call. When the reply is posted, the plugin removes the progress reaction, so only 🤖 stays. A simple question can go directly to ✍️. The plugin removes only its own reactions.
+Each progress reaction replaces the one before it. 🔎 and 📖 show when Claude calls a [wiki tool](#wiki-tools) or a [document tool](#document-tools), so they show only in a channel with wikis or document folders. 🌐 shows only in a channel with [web tools](#web-tools). Any reaction can show more than once, for example 🤔 again after each tool call. When the reply is posted, the plugin removes the progress reaction, so only 🤖 stays. A simple question can go directly to ✍️. The plugin removes only its own reactions.
 
 ### Wiki tools
 
@@ -126,6 +127,27 @@ Each search reads the files from disk, so changed files need no restart. If you 
 
 The plugin reads the files itself. The Claude Code process has no file tools. The plugin checks the `docs` list when a message comes in. If the list is not valid, the bot reacts with ❌ and writes the error to its log. If the folder does not exist, or a search takes more than 30 seconds, the tool call fails, Claude is told only that it failed, and the log has the reason.
 
+### Web tools
+
+Two settings in a channel's config turn on Claude Code's web tools in that channel. Each one works without the other.
+
+| Setting | Tool | What it does |
+|---|---|---|
+| `web_search: true` | `WebSearch` | Searches the web on Anthropic's servers. It gives Claude page titles and links, and does not open the pages. |
+| `web_fetch: true` | `WebFetch` | Opens one web page and answers a question about it. Claude can open a link from a search, or one from a message. |
+
+To refuse some sites, give `web_fetch` a list of domains in place of `true`. Each one includes everything below it:
+
+```js
+web_fetch: {block: ['example.com']},
+```
+
+`WebFetch` runs on the bot's host, so it could reach the host's own network. Before each call, the plugin looks up the host name and refuses the page unless every address is public. It refuses private, loopback, link-local and carrier-grade NAT addresses, which include Tailscale. The bot's log shows each refusal. If the check fails, the page does not open. A site on a public address that trusts the bot's host by its address is not protected.
+
+With `ANTHROPIC_API_KEY`, Anthropic charges for each search. See the [web search pricing](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool#usage-and-pricing).
+
+Claude writes the search words and the page addresses, so they can contain text from the conversation or from a document folder. To keep private text off the web, say so in the persona or in the channel's `prompt`. That is an instruction to Claude, and the plugin does not enforce it.
+
 ## Commands
 
 | Command | Where | Effect |
@@ -160,6 +182,8 @@ pass: {
                     about: 'ZX Spectrum Next user manuals: setup, NextZXOS, NextBASIC and the Browser.',
                 },
             ],
+            web_search: true,
+            web_fetch: true,
         },
     },
 },
@@ -171,6 +195,8 @@ pass: {
 | `prompt` | none | Text that the plugin adds to the system prompt after the persona, for example rules that keep the bot on the channel topic. See [System prompt](#system-prompt). |
 | `wikis` | none | The MediaWiki sites that Claude can search and read in this channel. Each wiki becomes one tool. See [Wiki tools](#wiki-tools). |
 | `docs` | none | The folders of plain text files that Claude can search and read in this channel. Each folder becomes one tool. See [Document tools](#document-tools). |
+| `web_search` | off | When `true`, Claude can search the web in this channel. See [Web tools](#web-tools). |
+| `web_fetch` | off | When `true`, or an object with a `block` list, Claude can open public web pages in this channel. See [Web tools](#web-tools). |
 
 With `require_account: true`, a user with no linked account gets a DM that tells them to link it with `!register`, and the bot reacts to their message with 🤖 and 🔒. A user whose linked account is suspended gets a DM that says so, with the same reactions. When Discord refuses the DM, the bot reacts with 🤖 and ❗ in place of 🤖 and 🔒, and logs the refusal. Discord refuses a DM when the user has turned off direct messages from the server. The suspended flag comes from the user info that the OpenID provider returned when the user linked the account, so a suspension after that date does not show. Nothing is posted in the channel, and the bot does not call Claude for that message. The check reads the stored link record and the stored claim, so it does not depend on the user's login session or on token expiry.
 

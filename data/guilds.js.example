@@ -111,7 +111,10 @@ const guilds = {
                                     path: "data/docs/next",
                                     about: "ZX Spectrum Next user manuals: setup, NextZXOS, NextBASIC and the Browser."
                                 }
-                            ]
+                            ],
+                            // Claude can search the web, and open public web pages
+                            web_search: true,
+                            web_fetch: true
                         }
                     }
                 }

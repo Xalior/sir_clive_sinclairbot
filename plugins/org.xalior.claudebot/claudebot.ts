@@ -8,7 +8,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {query, SDKUserMessage} from '@anthropic-ai/claude-agent-sdk';
 import {docsAction, docsSchema, docsTools} from './docs';
-import {ChannelTools, mergeTools} from './tools';
+import {ChannelTools, mergeTools, ToolAction} from './tools';
+import {webAction, webFetchSchema, webTools} from './web';
 import {wikiAction, wikisSchema, wikiTools} from './wiki';
 import {botName, dmAuthor, readResponse} from '../../src/responses';
 
@@ -57,19 +58,27 @@ const THINKING_REACTION = '🤔';
 const WRITING_REACTION = '✍️';
 const SEARCHING_REACTION = '🔎';
 const READING_REACTION = '📖';
+const WEB_REACTION = '🌐';
 const ERROR_REACTION = '❌';
 const HELP_REACTION = '🆘';
 const LINK_ACCOUNT_REACTION = '🔒';
 
 const HELP_FILE = './plugins/org.xalior.claudebot/responses/help.md';
 
-type Progress = 'thinking' | 'searching' | 'reading' | 'writing';
+type Progress = 'thinking' | 'searching' | 'reading' | 'web' | 'writing';
 
 const PROGRESS_REACTIONS: Record<Progress, string> = {
     thinking: THINKING_REACTION,
     searching: SEARCHING_REACTION,
     reading: READING_REACTION,
+    web: WEB_REACTION,
     writing: WRITING_REACTION,
+};
+
+const ACTION_PROGRESS: Record<ToolAction, Progress> = {
+    search: 'searching',
+    read: 'reading',
+    web: 'web',
 };
 
 // Variables the Claude Code process may receive from the bot's environment.
@@ -248,7 +257,7 @@ export class ClaudebotPlugin extends Plugin {
     }
 
     private async ask(texts: string[], displayName: string, place: string | undefined, channelPrompt: string | undefined, from: ResumeFrom | undefined,
-                      tools: ChannelTools, progress: ProgressReactions): Promise<Answer> {
+                      tools: Required<ChannelTools>, progress: ProgressReactions): Promise<Answer> {
         let answer: Answer | undefined;
         let assistantUuid: string | undefined;
 
@@ -257,7 +266,6 @@ export class ClaudebotPlugin extends Plugin {
             options: {
                 model: MODEL,
                 systemPrompt: this.systemPrompt(displayName, place, channelPrompt),
-                tools: [],
                 ...tools,
                 settingSources: [],
                 verbatimPrompts: true,
@@ -279,9 +287,9 @@ export class ClaudebotPlugin extends Plugin {
                 // A search or a read shows when Claude calls the tool, before the tool runs.
                 for (const block of sdk_message.message.content) {
                     const action = block.type === 'tool_use'
-                        ? wikiAction(block.name, block.input) ?? docsAction(block.name, block.input)
+                        ? wikiAction(block.name, block.input) ?? docsAction(block.name, block.input) ?? webAction(block.name)
                         : undefined;
-                    if (action) await progress.step(action === 'search' ? 'searching' : 'reading');
+                    if (action) await progress.step(ACTION_PROGRESS[action]);
                 }
             } else if (sdk_message.type === 'result') {
                 if (sdk_message.subtype !== 'success' || sdk_message.is_error) {
@@ -400,10 +408,11 @@ export class ClaudebotPlugin extends Plugin {
             progress = new ProgressReactions(message);
             await progress.received();
 
-            // The channel's wikis and document folders, each one a tool. A thread gets the tools of the channel it is in.
+            // The channel's wikis and document folders, each one a tool, and the web tools. A thread gets the tools of the channel it is in.
             const tools = mergeTools(
                 wikiTools(wikisSchema.parse(config?.wikis ?? [])),
                 docsTools(docsSchema.parse(config?.docs ?? [])),
+                webTools(z.boolean().parse(config?.web_search ?? false), webFetchSchema.parse(config?.web_fetch ?? false)),
             );
             const channelPrompt = z.string().optional().parse(config?.prompt);
             const answer = await this.ask(texts, ClaudebotPlugin.displayName(message), ClaudebotPlugin.place(message), channelPrompt, from, tools, progress);

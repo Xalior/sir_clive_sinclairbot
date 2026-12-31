@@ -114,6 +114,8 @@ The tool has two actions:
 
 Both actions ignore hidden files: any file or folder with a name that starts with `.`, and everything below such a folder. `search` also skips symlinks. `read` resolves symlinks first, and refuses a file that is hidden or outside the folder. Claude gets the same answer for a refused file as for a file that does not exist.
 
+Both actions also skip binary files, so a folder can be a repo that contains them. A binary file is one with a NUL byte in it, so text saved as UTF-16 counts as binary. `search` does not match the name of a binary file, and `read` tells Claude that the file is binary.
+
 Anyone who can use the bot in a channel can get the contents of that channel's folders, so put only files you can share in them. Do not list `data` itself, because it holds the guild config and the conversation transcripts.
 
 Each search reads the files from disk, so changed files need no restart. If you remove a folder from a channel, a current thread keeps the text that Claude already read from it until the thread expires.

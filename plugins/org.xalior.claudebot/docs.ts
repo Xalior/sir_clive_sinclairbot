@@ -12,6 +12,7 @@ const SEARCH_MAX_FILES = 8;
 const SEARCH_LINES_PER_FILE = 3;
 const EXCERPT_CHARS = 300;
 const READ_MAX_CHARS = 50000;
+const BINARY_CHECK_BYTES = 8000;
 const ACTIONS = ['search', 'read'] as const;
 
 // One folder in a channel's config. The id is the tool name, so it is limited to
@@ -59,6 +60,20 @@ async function* walk(root: string, folder = ''): AsyncGenerator<string> {
     }
 }
 
+// The text of a file, or undefined when it is binary: a file with a NUL byte.
+// The first bytes are checked alone, so most binary files are not read in full.
+async function readText(file: string): Promise<string | undefined> {
+    const handle = await fs.open(file);
+    try {
+        const {buffer, bytesRead} = await handle.read(Buffer.alloc(BINARY_CHECK_BYTES), 0, BINARY_CHECK_BYTES, 0);
+        if (buffer.subarray(0, bytesRead).includes(0)) return undefined;
+        const content = await fs.readFile(file);
+        return content.includes(0) ? undefined : content.toString('utf8');
+    } finally {
+        await handle.close();
+    }
+}
+
 // The start of a long line can be far from the match, so the excerpt is the text around it.
 function excerpt(line: string, at: number): string {
     const start = Math.max(0, Math.min(at - EXCERPT_CHARS / 2, line.length - EXCERPT_CHARS));
@@ -93,7 +108,9 @@ async function search(doc: Doc, query: string): Promise<string> {
     const root = await fs.realpath(doc.path);
     const hits: FileHit[] = [];
     for await (const file of walk(root)) {
-        const hit = searchText(file, await fs.readFile(path.join(root, file), 'utf8'), words);
+        const text = await readText(path.join(root, file));
+        if (text === undefined) continue;
+        const hit = searchText(file, text, words);
         if (hit) hits.push(hit);
     }
     if (hits.length === 0) return 'No results.';
@@ -125,7 +142,9 @@ async function read(doc: Doc, file: string, from: number): Promise<string> {
     const root = await fs.realpath(doc.path);
     const real = await resolveFile(root, file);
     if (!real) return `No such file: "${file}".`;
-    const lines = (await fs.readFile(real, 'utf8')).split(/\r?\n/);
+    const text = await readText(real);
+    if (text === undefined) return `"${file}" is a binary file, not text.`;
+    const lines = text.split(/\r?\n/);
     if (from > lines.length) return `"${file}" has only ${lines.length} lines.`;
 
     const shown: string[] = [];

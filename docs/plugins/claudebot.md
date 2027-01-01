@@ -208,15 +208,16 @@ With `require_account: true`, a user with no linked account gets a DM that tells
 |---|---|---|
 | `ANTHROPIC_API_KEY` | one of these two | A Claude API key. |
 | `CLAUDE_CODE_OAUTH_TOKEN` | one of these two | A token from `claude setup-token`, for a Claude Pro, Max, Team or Enterprise plan. The token is valid for one year. |
+| `ANTHROPIC_BASE_URL` | no | The address of a proxy or gateway with an Anthropic-compatible API. Claude Code sends its requests there, with `ANTHROPIC_API_KEY` as the key. The default is Anthropic's own API. |
 | `CLAUDEBOT_SYSTEM_PROMPT` | no | Replaces the default persona. |
 
 The bot does not start if neither `ANTHROPIC_API_KEY` nor `CLAUDE_CODE_OAUTH_TOKEN` is set, or if both are empty. If both are set, Claude Code uses `ANTHROPIC_API_KEY`.
 
 `CLAUDE_CODE_OAUTH_TOKEN` is for one subscriber's own use. A public instance, or an instance for a company, must use `ANTHROPIC_API_KEY`. See the [Claude Code legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance).
 
-All three vars are declared on the plugin with `static envSchema`, and core validates them at startup.
+These vars are declared on the plugin with `static envSchema`, and core validates them at startup.
 
-Claude Code runs as a separate process. It does not get a copy of the bot's environment, so it never holds the Discord token or other secrets. It gets only `CLAUDE_CONFIG_DIR`, the Claude credentials that are set, and these variables when they are set: `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `TZ`, `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` (and their lowercase forms), `NODE_EXTRA_CA_CERTS` and `SSL_CERT_FILE`. The list is `SDK_ENV_ALLOWLIST` in the source.
+Claude Code runs as a separate process. It does not get a copy of the bot's environment, so it never holds the Discord token or other secrets. It gets only `CLAUDE_CONFIG_DIR`, the Claude credentials that are set, and these variables when they are set: `ANTHROPIC_BASE_URL`, `PATH`, `HOME`, `TMPDIR`, `LANG`, `LC_ALL`, `TZ`, `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` (and their lowercase forms), `NODE_EXTRA_CA_CERTS` and `SSL_CERT_FILE`. The list is `SDK_ENV_ALLOWLIST` in the source.
 
 ## Storage
 

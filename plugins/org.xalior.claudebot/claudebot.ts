@@ -28,6 +28,7 @@ const envSchema = z.object({
         }
     }),
     CLAUDE_CODE_OAUTH_TOKEN: z.string().optional(),
+    ANTHROPIC_BASE_URL: z.string().optional(),
     CLAUDEBOT_SYSTEM_PROMPT: z.string().optional(),
 });
 
@@ -86,7 +87,7 @@ const SDK_ENV_ALLOWLIST = [
     'PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'TZ',
     'HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'NO_PROXY', 'no_proxy',
     'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE',
-    'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN',
+    'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_BASE_URL',
 ];
 
 // Session transcripts live in the data directory, which is the /data mount in the container.
